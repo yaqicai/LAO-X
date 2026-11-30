@@ -3,7 +3,7 @@
 Official implementation of "Localize Any Object in X-Ray Security Scans without
 Human Annotation" (NeurIPS 2026).
 
-[Project website](https://yaqicai.github.io/LAO-X/) · [Paper](https://arxiv.org/abs/2610.07326)
+[Project website](https://yaqicai.github.io/LAO-X/) · [Paper](https://arxiv.org/abs/2610.07326) · [Model](https://huggingface.co/YAQICAI/LAO-X)
 
 LAO-X learns class-agnostic object segmentation for X-ray security images
 without manual masks. It
@@ -56,6 +56,18 @@ and scores it, `score_*` scores saved predictions, `summarize_*` /
 ## Installation
 
 See [INSTALL.md](INSTALL.md).
+
+## Pretrained model
+
+The final LAO-X model (extreme stage, epoch 48) is available on
+[Hugging Face](https://huggingface.co/YAQICAI/LAO-X):
+
+```bash
+hf download YAQICAI/LAO-X laox_sam2.1_hiera_small.pt --local-dir checkpoints
+```
+
+Load it with `build_sam2("configs/unsamv2_small.yaml", "checkpoints/laox_sam2.1_hiera_small.pt")`
+or pass it to `evaluate.py --sam2-ckpt`.
 
 ## Data and paths
 
