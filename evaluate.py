@@ -29,6 +29,7 @@ from detectron2.structures import BitMasks, Boxes, Instances
 from detectron2.utils.file_io import PathManager
 
 from config import XrayRoot, XrayImgRoot
+from evaluation.provenance import prepare_evaluation
 try:
     import wandb
 except ImportError:
@@ -51,32 +52,6 @@ def init_seed_torch(seed=1, deterministic=True):
     torch.backends.cuda.matmul.allow_tf32 = not deterministic
     torch.backends.cudnn.allow_tf32 = not deterministic
     torch.use_deterministic_algorithms(deterministic)
-
-
-def _write_evaluation_provenance(output_dir, args):
-    payload = {
-        "checkpoint": os.path.abspath(args.sam2_ckpt),
-        "checkpoint_suffix": args.ckpt_suffix,
-        "model_seed": args.model_seed,
-        "evaluation_seed": args.seed,
-        "train_data_profile": args.train_data_profile,
-        "dataset": args.dataset,
-        "start_id": args.start_id,
-        "end_id": args.end_id,
-        "granularity": args.gra,
-        "mask_threshold": args.mask_threshold,
-        "pred_iou_thresh": args.pred_iou_thresh,
-        "stability_score": args.stability_score,
-        "deterministic": args.deterministic,
-        "amp": args.amp,
-        "command": sys.argv,
-        "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-    }
-    path = os.path.join(output_dir, "evaluation_provenance.json")
-    tmp_path = f"{path}.tmp"
-    with open(tmp_path, "w", encoding="utf-8") as f:
-        json.dump(payload, f, indent=2, sort_keys=True)
-    os.replace(tmp_path, path)
 
 
 COCO_METRIC_ORDER = [
@@ -2180,7 +2155,7 @@ def main():
         )
         output_dir = os.path.join(args.output_dir, output_subdir)
         os.makedirs(output_dir, exist_ok=True)
-        _write_evaluation_provenance(output_dir, args)
+        prepare_evaluation(output_dir, args, val_json, image_root)
         eval_mode = {m.strip().lower() for m in args.eval_mode.split(",") if m.strip()}
         tasks = []
         if "bbox" in eval_mode:
@@ -2195,7 +2170,7 @@ def main():
             device=args.device,
             model_scale=args.model_scale,
             mask_threshold=args.mask_threshold,
-
+            pred_iou_thresh=args.pred_iou_thresh,
         )
         classes = MetadataCatalog.get(dataset_name).thing_classes
         cfg = build_cfg("", args.config, args.score_thresh, len(classes))

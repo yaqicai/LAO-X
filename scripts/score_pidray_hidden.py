@@ -27,7 +27,7 @@ SAM3_OUTPUT_EVAL_ROOT = Path(os.environ.get("SAM3_OUTPUT_EVAL", OUTPUT_EVAL_ROOT
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from xray_utils import _apply_region_protocol, _get_protocol_preset
+from xray_utils import _apply_region_protocol, _get_protocol_preset, _resolve_val_json
 
 DEFAULT_PREDICTIONS = {
     "SAM2": OUTPUT_EVAL_ROOT
@@ -36,13 +36,13 @@ DEFAULT_PREDICTIONS = {
     "SAM3": SAM3_OUTPUT_EVAL_ROOT
     / "pidray_img0_18220_sam3_1.0"
     / "coco_instances_results.json",
-    "LAO-X": OUTPUT_EVAL_ROOT
+    "UnSAMv2": OUTPUT_EVAL_ROOT
     / (
         "pidray_img0_18220_unsamv2_0.5_"
         "det_compass_xp_divide_and_conquer_1000_m0.5"
     )
     / "coco_instances_results.json",
-    "UnSAMv2": OUTPUT_EVAL_ROOT
+    "LAO-X": OUTPUT_EVAL_ROOT
     / (
         "pidray_img0_18220_unsamv2_1.0_augmentation_restart_"
         "crop_musc_aug_fusion_bs16_xp_extreme_m0.5_48"
@@ -53,8 +53,8 @@ DEFAULT_PREDICTIONS = {
 GRANULARITIES = {
     "SAM2": "0.1",
     "SAM3": "0.1",
-    "LAO-X": "0.5",
-    "UnSAMv2": "1.0",
+    "UnSAMv2": "0.5",
+    "LAO-X": "1.0",
 }
 
 
@@ -156,7 +156,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--full-json",
         type=Path,
-        default=OUTPUT_EVAL_ROOT / "temp_pidray_val_0_18220.json",
+        default=(
+            _resolve_val_json(str(DATA_ROOT.parent))
+            or OUTPUT_EVAL_ROOT / "temp_pidray_val_0_18220.json"
+        ),
     )
     parser.add_argument(
         "--output-dir",

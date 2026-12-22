@@ -97,7 +97,20 @@ The DET-COMPASS source images are expected in
 | `coco_agnostic.json` | held-out evaluation images (class-agnostic COCO); excluded from the object bank |
 | `huggingface_matches.json` | local file name → DET-COMPASS split/index (`synthesis/generate.py match`) |
 
-These annotation files are not distributed with this repository at the moment.
+These annotation files are not distributed with this repository. Before
+step 1, supply the held-out COCO file via `HELDOUT_COCO` (default above).
+The main DET-COMPASS evaluation uses 307 images. Preserve the original
+filenames and IDs. An image count alone cannot identify the split.
+
+Step 1 excludes held-out basenames **before MuSc and CutLER**. It creates
+a fresh `object_bank/mining_*/xray` directory under `$LAOX_RESULTS_ROOT`
+and records the selected and excluded names in `split.json` next to it.
+The source directory must contain all held-out images. If you have already
+removed them, set `SOURCE_ALREADY_FILTERED=1` and point `IMAGE_DIR` to
+the separate mining directory. Any remaining overlap then stops the run.
+Step 2 also checks foreground filenames. Regenerate old object banks if
+their mining inputs are unknown. The separate `invisible` diagnostic
+uses scans from the synthesis background pool.
 
 ## Pipeline
 
@@ -136,8 +149,54 @@ each stage starts from the previous stage's checkpoint):
 | hard | 0–6000 | 1.2e-4 | 3.2e-6 | 64 |
 | extreme | 0–8000 | 1e-4 | 3e-6 | 48 |
 
-Evaluation uses the extreme-stage `checkpoint_48.pt`, granularities
-0.1–0.8 and mask threshold 0.5.
+## Reproducing evaluation
+
+Step 6 defaults to the extreme-stage `checkpoint_48.pt`, granularities
+0.1–1.0 and mask threshold 0.5. It saves predictions and full-image COCO
+metrics. For the main region-filtered comparison, run the scoring step
+on the same predictions. This example uses the downloaded model and
+the default data layout. Run it from the repository root on Linux.
+
+```bash
+export EXPERIMENT=crop_musc_aug_fusion_bs16_xp
+SAM2_CKPT="$PWD/checkpoints/laox_sam2.1_hiera_small.pt" \
+  DATASET=det_compass_xp GPUS=0 GRAS=1.0 bash pipeline/06_evaluate.sh
+
+DATASETS=det_compass_xp GRAS=1.0 PROTOCOL_PRESET=s3_r1p5_center \
+  SUFFIXES="_augmentation_restart_${EXPERIMENT}_extreme_m0.5_48" \
+  bash scripts/recompute_metrics.sh
+```
+
+Read `1.0::S3_gt_bbox_expand1p50_center` in the workbook under
+`output_eval/`. This keeps predictions whose centers are within at
+least one ground-truth box expanded about its center by 1.5×. The
+`1.0` column uses full images. Explicit `GRAS` values require matching
+prediction files. Multiply COCO fractions by 100 for points.
+Use `PROTOCOL_PRESET=xray_partiall_addi` for the expansion sweep.
+
+Choose a distinct `EXPERIMENT` for each training run and reuse that name
+when evaluating it. The evaluator checks the checkpoint and annotation
+digests and inference settings before resuming. Use a fresh output
+directory for incompatible or legacy predictions.
+
+### Additional analyses
+
+- `python scripts/analyze_seed_robustness.py` reads DET-COMPASS and
+  CLCXray predictions at granularity 1.0 for two XP runs. It reports
+  population standard deviations (`ddof=0`). The training seeds are
+  1234 and 3. The second historical directory contains `seed2_annofusion`.
+  Override these run names with `--experiment-1234` and `--experiment-3`.
+  Pass `--seed` to step 5 and set `MODEL_SEED` for step 6. The original
+  runs used eight GPUs with two samples each and four GPUs with four
+  samples each, respectively, both with a global batch size of 16.
+- `python scripts/score_pidray_hidden.py` selects Hidden by filename
+  from the full PIDray test annotations. Override with `--hidden-json`
+  and `--full-json`. Both this script and `scripts/analyze_false_positives.py`
+  identify LAO-X by the XP curriculum run and UnSAMv2 by the direct
+  `divide_and_conquer_1000` run. Older reports from these two scripts
+  had the two labels reversed. Verify the prediction paths when comparing
+  archived results.
+- Run `python -m unittest discover -s tests -v` for CPU regression tests.
 
 ## Ablations
 

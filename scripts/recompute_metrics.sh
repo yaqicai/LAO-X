@@ -8,6 +8,7 @@
 #   DATASETS     comma-separated datasets [det_compass_xp,CLCXray,DvXray,PIXray,HiXray,pidray]
 #   OUTPUT_EVAL_DIR  prediction root [${LAOX_OUTPUT_EVAL:-<repo>/output_eval}]
 #   START_ID [0], END_ID [full test split], PROTOCOL_* (see below), PYTHON [python]
+#   GRAS (optional) require these comma-separated granularities for the selected runs
 # A suffix is the part of the output_eval sub-directory after
 # <dataset>_img<start>_<end>_<model>_<gra>; "{UNSAMV2_CKPT}" expands to each
 # tag in UNSAMV2_CKPT_TAGS.
@@ -105,7 +106,9 @@ for SUFFIX in "${EXPANDED_SUFFIXES[@]}"; do
       DATASET_END_ID="$(get_end_id "${DATASET}")"
     fi
     "${PYTHON:-python}" - <<PY
-from xray_utils import evaluate_output_eval_metrics
+from pathlib import Path
+from config import XrayRoot
+from xray_utils import _build_pred_output_subdir, _resolve_val_json, evaluate_output_eval_metrics
 
 def _parse_csv(raw, cast=None):
     raw = str(raw).strip()
@@ -119,7 +122,20 @@ def _parse_csv(raw, cast=None):
         out.append(cast(v))
     return out
 
+gras = _parse_csv("${GRAS:-}")
+if gras:
+    if not _resolve_val_json(XrayRoot["${DATASET}"]):
+        raise FileNotFoundError("Missing validation annotations for ${DATASET}")
+    for gra in gras:
+        subdir = _build_pred_output_subdir(
+            "${DATASET}", ${START_ID}, ${DATASET_END_ID}, "unsamv2", gra, "${SUFFIX}"
+        )
+        prediction = Path("${OUTPUT_EVAL_DIR}") / subdir / "coco_instances_results.json"
+        if not prediction.is_file():
+            raise FileNotFoundError(prediction)
+
 evaluate_output_eval_metrics(
+    gras=gras,
     suffix="${SUFFIX}",
     start_id=${START_ID},
     end_id=${DATASET_END_ID},

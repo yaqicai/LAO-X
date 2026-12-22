@@ -24,7 +24,7 @@ conda activate laox
 pip install torch==2.5.1+cu121 torchvision==0.20.1+cu121 --index-url https://download.pytorch.org/whl/cu121
 pip install -r requirements.txt
 
-# Detectron2 (only needed for oversegmentation and the CutLER object bank)
+# Detectron2 (oversegmentation, CutLER object bank and evaluate.py)
 FORCE_CUDA=1 python -m pip install --no-build-isolation \
   'git+https://github.com/MaureenZOU/detectron2-xyz.git@42121d75e10d9f858f3a91b6a39f5722c02868f0'
 (cd granularity_divide_and_conquer/mask2former/modeling/pixel_decoder/ops && \

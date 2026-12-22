@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate three training seeds under the fixed S3-1.5 detection protocol.
+"""Evaluate the two XP training runs under the fixed S3-1.5 detection protocol.
 
 Paths: annotations from ``$LAOX_DATA_ROOT`` (default ``<repo>/datasets``);
 predictions from ``$LAOX_OUTPUT_EVAL`` (default ``<repo>/output_eval``);
@@ -29,7 +29,6 @@ from analyze_false_positives import (
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 RESULT_ROOT = Path(os.environ.get("LAOX_OUTPUT_EVAL", PROJECT_ROOT / "output_eval"))
-PROJECT_OUTPUT = RESULT_ROOT
 DATA_ROOT = Path(os.environ.get("LAOX_DATA_ROOT", PROJECT_ROOT / "datasets"))
 RESULTS_ROOT = Path(os.environ.get("LAOX_RESULTS_ROOT", PROJECT_ROOT / "results"))
 
@@ -49,32 +48,11 @@ DATASETS = {
     },
 }
 
+# Keys are the training seeds recorded in the checkpoints. The second
+# run's historical directory contains "seed2" despite its training seed of 3.
 EXPERIMENTS = {
-    1: {
-        "run": "original",
-        "training_seed": 1234,
-        "deterministic_controlled": False,
-        "root": RESULT_ROOT,
-        "suffix": "augmentation_restart_crop_musc_aug_fusion_bs16_extreme_m0.5_48",
-    },
-    2: {
-        "run": "seed2",
-        "training_seed": 2,
-        "deterministic_controlled": True,
-        "root": PROJECT_OUTPUT,
-        "suffix": (
-            "augmentation_restart_crop_musc_aug_fusion_bs16_seed2_extreme_m0.5_48"
-        ),
-    },
-    3: {
-        "run": "seed3",
-        "training_seed": 3,
-        "deterministic_controlled": True,
-        "root": PROJECT_OUTPUT,
-        "suffix": (
-            "augmentation_restart_crop_musc_aug_fusion_bs16_seed3_extreme_m0.5_48"
-        ),
-    },
+    1234: "crop_musc_aug_fusion_bs16_xp",
+    3: "crop_musc_aug_fusion_bs16_xp_seed2_annofusion",
 }
 
 METRICS = {
@@ -86,13 +64,12 @@ METRICS = {
 }
 
 
-def prediction_path(dataset: dict, seed: int) -> Path:
-    experiment = EXPERIMENTS[seed]
+def prediction_path(dataset: dict, experiment: str) -> Path:
     directory = (
         f"{dataset['slug']}_img0_{dataset['end_id']}_unsamv2_1.0_"
-        f"{experiment['suffix']}"
+        f"augmentation_restart_{experiment}_extreme_m0.5_48"
     )
-    return experiment["root"] / directory / "coco_instances_results.json"
+    return RESULT_ROOT / directory / "coco_instances_results.json"
 
 
 def evaluate(annotation_path: Path, result_path: Path) -> dict[str, float]:
@@ -121,21 +98,28 @@ def main() -> None:
         type=Path,
         default=RESULTS_ROOT / "analysis" / "seed_robustness",
     )
+    for seed, name in EXPERIMENTS.items():
+        parser.add_argument(f"--experiment-{seed}", default=name, help="Step 6 EXPERIMENT name")
     args = parser.parse_args()
+    runs = {seed: getattr(args, f"experiment_{seed}") for seed in EXPERIMENTS}
+    if len(set(runs.values())) != len(runs):
+        parser.error("Use a distinct experiment for each training seed")
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     seed_rows = []
     for dataset_name, dataset in DATASETS.items():
-        for seed in EXPERIMENTS:
-            result_path = prediction_path(dataset, seed)
+        for seed, experiment in runs.items():
+            result_path = prediction_path(dataset, experiment)
+            provenance = result_path.with_name("evaluation_provenance.json")
+            if provenance.exists():
+                recorded = json.loads(provenance.read_text(encoding="utf-8")).get("model_seed")
+                if recorded is not None and int(recorded) != seed:
+                    raise ValueError(f"{provenance}: expected seed {seed}, found {recorded}")
             seed_rows.append(
                 {
                     "dataset": dataset_name,
-                    "run": EXPERIMENTS[seed]["run"],
-                    "training_seed": EXPERIMENTS[seed]["training_seed"],
-                    "deterministic_controlled": EXPERIMENTS[seed][
-                        "deterministic_controlled"
-                    ],
+                    "run": experiment,
+                    "training_seed": seed,
                     "granularity": 1.0,
                     "protocol": "S3_gt_bbox_expand1p50_center",
                     **evaluate(Path(dataset["annotation"]), result_path),
@@ -155,8 +139,8 @@ def main() -> None:
                     "metric": metric,
                     "n": values.size,
                     "mean": float(values.mean()),
-                    "sample_std": float(values.std(ddof=1)),
-                    "sample_variance": float(values.var(ddof=1)),
+                    "population_std": float(values.std(ddof=0)),
+                    "population_variance": float(values.var(ddof=0)),
                     "min": float(values.min()),
                     "max": float(values.max()),
                 }
@@ -185,6 +169,7 @@ def main() -> None:
                     "granularity": 1.0,
                     "class_agnostic": True,
                     "max_dets": [1, 10, 100],
+                    "std_ddof": 0,
                 },
                 "seed_rows": seed_rows,
                 "summary_rows": summary_rows,

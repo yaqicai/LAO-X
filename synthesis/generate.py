@@ -39,6 +39,7 @@ from PIL import Image
 from pycocotools import mask as mask_utils
 from tqdm import tqdm
 
+from heldout import heldout_names, image_name
 from xray_ops.colour import (
     center_pad_unpad,
     combine_highlow_images,
@@ -417,23 +418,14 @@ def filter_coco_for_test_split(
     print(f"Loading test annotations from {test_coco_path}...")
     with open(test_coco_path, "r") as f:
         test_coco = json.load(f)
-    test_files = {
-        img.get("file_name")
-        for img in test_coco.get("images", [])
-        if img.get("file_name")
-    }
-    if test_files:
-        keep_images = [
-            img for img in coco.get("images", [])
-            if img.get("file_name") not in test_files
-        ]
-        keep_image_ids = {img["id"] for img in keep_images}
-        keep_annotations = [
-            ann for ann in coco.get("annotations", [])
-            if ann.get("image_id") in keep_image_ids
-        ]
-        coco["images"] = keep_images
-        coco["annotations"] = keep_annotations
+    test_files = heldout_names(test_coco)
+    for img in coco["images"]:
+        img["file_name"] = image_name(img["file_name"])
+    coco["images"] = [img for img in coco["images"] if img["file_name"] not in test_files]
+    keep_image_ids = {img["id"] for img in coco["images"]}
+    coco["annotations"] = [
+        ann for ann in coco["annotations"] if ann["image_id"] in keep_image_ids
+    ]
     print(f"Original images: {original_image_count}")
     print(f"After removing test images: {len(coco.get('images', []))}")
 

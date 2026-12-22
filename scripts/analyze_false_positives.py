@@ -78,7 +78,7 @@ EXPERIMENTS = {
         / "clcxray_img0_956_sam3_1.0"
         / "coco_instances_results.json",
     },
-    ("DET-COMPASS", "LAO-X"): {
+    ("DET-COMPASS", "UnSAMv2"): {
         "granularity": "0.4",
         "prediction": RESULT_ROOT
         / (
@@ -87,7 +87,7 @@ EXPERIMENTS = {
         )
         / "coco_instances_results.json",
     },
-    ("CLCXray", "LAO-X"): {
+    ("CLCXray", "UnSAMv2"): {
         "granularity": "0.5",
         "prediction": RESULT_ROOT
         / (
@@ -96,7 +96,7 @@ EXPERIMENTS = {
         )
         / "coco_instances_results.json",
     },
-    ("DET-COMPASS", "UnSAMv2"): {
+    ("DET-COMPASS", "LAO-X"): {
         "granularity": "1.0",
         "prediction": RESULT_ROOT
         / (
@@ -105,7 +105,7 @@ EXPERIMENTS = {
         )
         / "coco_instances_results.json",
     },
-    ("CLCXray", "UnSAMv2"): {
+    ("CLCXray", "LAO-X"): {
         "granularity": "1.0",
         "prediction": RESULT_ROOT
         / (

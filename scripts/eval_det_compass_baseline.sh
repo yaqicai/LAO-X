@@ -8,6 +8,7 @@
 # for configs/train_det_compass_small.yaml.
 # Environment: DATASET [det_compass_xp], GRAS [0.1,...,1.0], GPUS [0],
 # MASK_THRESHOLD [0], START_ID [0], END_ID [full test split], PYTHON [python].
+set -eo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "${REPO_ROOT}"
@@ -19,7 +20,7 @@ COMMENT="${1:-}"
 DATASET="${DATASET:-det_compass_xp}"
 START_ID="${START_ID:-0}"
 MASK_THRESHOLD="${MASK_THRESHOLD:-0}"
-if [[ -z "${END_ID}" ]]; then
+if [[ -z "${END_ID:-}" ]]; then
   case "${DATASET}" in
     det_compass_xp) END_ID=307 ;;
     CLCXray) END_ID=956 ;;
@@ -68,19 +69,11 @@ run_eval() {
       --end_id "${END_ID}" \
       --comment "${COMMENT_SUFFIX}" \
       --mask-threshold "${MASK_THRESHOLD}" \
-      --device-id 0 &
+      --device-id 0
 }
 
-job_count=0
-idx=0
+source "${SCRIPT_DIR}/eval_jobs.sh"
 for gra in "${GRA_LIST[@]}"; do
-  gpu="${GPU_LIST[$((idx % NUM_GPUS))]}"
-  run_eval "${gra}" "${gpu}"
-  idx=$((idx + 1))
-  job_count=$((job_count + 1))
-  if [[ "${job_count}" -ge "${NUM_GPUS}" ]]; then
-    wait -n
-    job_count=$((job_count - 1))
-  fi
+  launch_eval "$gra"
 done
-wait
+finish_evals

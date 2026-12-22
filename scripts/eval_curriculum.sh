@@ -11,9 +11,9 @@
 # Predictions and metrics: output_eval/<dataset, lower-case>_img<START_ID>_<END_ID>_unsamv2_<gra>_augmentation_restart_<EXPERIMENT_NAME>_<stage>_m<MASK_THRESHOLD>_<CKPT_SUFFIX>/
 #
 # Paper evaluation on DET-COMPASS:
-#   DATASET=det_compass_xp STAGES=extreme GRAS=0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8 \
+#   DATASET=det_compass_xp STAGES=extreme GRAS=1.0 \
 #   MASK_THRESHOLD=0.5 CKPT_SUFFIX=48 GPUS=0,1,2,3,4,5,6,7 \
-#   bash scripts/eval_curriculum.sh crop_musc_aug_xp_fusion_bs16
+#   bash scripts/eval_curriculum.sh crop_musc_aug_fusion_bs16_xp
 # Cross-dataset: the same with DATASET=CLCXray, DvXray, HiXray, pidray or PIXray.
 #
 # Environment (defaults in brackets):
@@ -25,6 +25,7 @@
 #   MODEL_SCALE            passed to --model-scale (e.g. large); default: evaluate.py default
 #   EVAL_SEED [1]   EVAL_WANDB [0]   MODEL_SEED, TRAIN_DATA_PROFILE (provenance only)
 #   PYTHON [python]   LAOX_DATA_ROOT, LAOX_RESULTS_ROOT
+set -eo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "${REPO_ROOT}"
@@ -55,12 +56,12 @@ EVAL_WANDB="${EVAL_WANDB:-0}"
 MODEL_SEED="${MODEL_SEED:-}"
 MODEL_SCALE="${MODEL_SCALE:-}"
 TRAIN_DATA_PROFILE="${TRAIN_DATA_PROFILE:-}"
-if [[ -z "${END_ID}" ]]; then
+if [[ -z "${END_ID:-}" ]]; then
   case "${DATASET}" in
     det_compass_xp) END_ID=307 ;;
     CLCXray) END_ID=956 ;;
     DvXray) END_ID=9155 ;;
-    PIXray) END_ID=5046 ;;
+    PIXray) END_ID=5047 ;;
     HiXray) END_ID=9069 ;;
     pidray) END_ID=18220 ;;
     *) END_ID=1928 ;;
@@ -121,7 +122,7 @@ run_eval() {
   if [[ ! -f "${ckpt_path}" ]]; then
     echo "Checkpoint not found: ${ckpt_path}" >&2
     echo "Set SAM2_CKPT to evaluate a specific checkpoint." >&2
-    exit 1
+    return 1
   fi
 
   local ckpt_suffix="${CKPT_SUFFIX}"
@@ -168,21 +169,13 @@ run_eval() {
       --mask-threshold "${MASK_THRESHOLD}" \
       --save-every "${SAVE_EVERY}" \
       --resume-from-results \
-      --device-id 0 &
+      --device-id 0
 }
 
-job_count=0
-idx=0
+source "${SCRIPT_DIR}/eval_jobs.sh"
 for stage in "${STAGE_LIST[@]}"; do
   for gra in "${GRA_LIST[@]}"; do
-    gpu="${GPU_LIST[$((idx % NUM_GPUS))]}"
-    run_eval "${stage}" "${gra}" "${gpu}"
-    idx=$((idx + 1))
-    job_count=$((job_count + 1))
-    if [[ "${job_count}" -ge "${NUM_GPUS}" ]]; then
-      wait -n
-      job_count=$((job_count - 1))
-    fi
+    launch_eval "$stage" "$gra"
   done
 done
-wait
+finish_evals
